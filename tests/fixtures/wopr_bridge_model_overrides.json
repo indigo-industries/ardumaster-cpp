@@ -31,5 +31,7 @@
   "landing_reverse_throttle_pct": 30.0,
   "ground_brake_pitch_free": 1.0,
   "loiter_radius": 4000,
-  "rtl_radius": -4500
+  "rtl_radius": -4500,
+  "roll_tconst": 1.25,
+  "roll_rate_max": 14.0
 }

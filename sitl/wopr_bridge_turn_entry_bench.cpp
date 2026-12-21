@@ -10,6 +10,8 @@
 //       120 s FBWB trim, then a bank step from the roll stick, both directions.
 //   wopr_bridge_turn_entry_bench <model.json> auto [speedMps=cruise] [csvDir]
 //       AUTO mission with two 90 degree corners (L1 commands the bank).
+//   BENCH_MODEL_ONLY=1 in the environment flies the model file as written
+//   (one case, mix column -1) instead of sweeping the rudder mix.
 //
 // Columns are signed so "+" / "lead" = toward the inside of the turn.
 // Limits: the nose-vs-track columns include an angle-of-attack * sin(bank) term,
@@ -122,7 +124,7 @@ bool start(Bridge& b, const char* model, float mix, float speed) {
     init.rpy_rad[1] = 0.03f;
     std::strcpy(init.model_json, model);
     if (b.init(init) != Status::kOk) return false;
-    ModelLoaderTestAccess::set_mix(b, mix);
+    if (mix >= 0.0f) ModelLoaderTestAccess::set_mix(b, mix);  // < 0 = keep the model file's own value
     if (speed > 0) ModelLoaderTestAccess::set_cruise(b, speed);
     // Optional what-if: YAW2SRV_SLIP / YAW2SRV_INT from the environment.
     const char* ka = std::getenv("BENCH_YAW2SRV_SLIP");
@@ -134,7 +136,7 @@ bool start(Bridge& b, const char* model, float mix, float speed) {
 
 int run_step(const char* model, float bank_cmd, float speed, const char* csv_dir, const float* mixes, int n_mix) {
     std::printf("mix dir speed pkRoll pkYaw atSec coordThen pkYawExcess betaLead betaLag noseLead noseLag "
-                "steadyBank steadyYaw steadyCoord steadyBeta altDrift ballPk steadyBall pkYawBelow\n");
+                "steadyBank steadyYaw steadyCoord steadyBeta altDrift ballPk steadyBall pkYawBelow t90 pkBank\n");
     for (int k = 0; k < n_mix; ++k) {
         const float mix = mixes[k];
         for (int dir : {-1, 1}) {
@@ -156,11 +158,14 @@ int run_step(const char* model, float bank_cmd, float speed, const char* csv_dir
             double sb = 0, sy = 0, sc = 0, sbeta = 0, sball = 0;
             int sn = 0;
             Sample last{};
+            float t90 = -1.0f;  // seconds to 90 % of the commanded bank
             for (int i = 1; i <= 1500; ++i) {
                 if (b.step(rc) != Status::kOk) return 1;
                 const Sample s = sample(b, i * 0.02f);
                 csv_row(csv, s);
                 if (s.t <= 10.0f) st.add(s, trim, dir, s.t);
+                if (t90 < 0.0f && std::fabs(s.bank) >= 0.9f * std::fabs(bank_cmd)) t90 = s.t;
+                st.pk_bank_seen = std::fmax(st.pk_bank_seen, std::fabs(s.bank));
                 if (s.t > 25.0f) {
                     sb += s.bank;
                     sy += s.yaw_rate;
@@ -172,10 +177,10 @@ int run_step(const char* model, float bank_cmd, float speed, const char* csv_dir
                 last = s;
             }
             if (csv) std::fclose(csv);
-            std::printf("%.2f %s %.1f %.2f %.3f %.2f %.3f %.3f %.3f %.3f %.3f %.3f %.2f %.3f %.3f %.3f %.1f %.3f %.3f %.3f\n", mix,
+            std::printf("%.2f %s %.1f %.2f %.3f %.2f %.3f %.3f %.3f %.3f %.3f %.3f %.2f %.3f %.3f %.3f %.1f %.3f %.3f %.3f %.2f %.2f\n", mix,
                         dir < 0 ? "L" : "R", trim.speed, st.pk_roll, st.pk_yaw, st.pk_yaw_t, st.coord_at_pk,
                         st.pk_excess, st.beta_lead, st.beta_lag, st.sep_lead, st.sep_lag, sb / sn, sy / sn, sc / sn,
-                        sbeta / sn, last.alt - trim.alt, st.ball_pk, sball / sn, st.pk_under);
+                        sbeta / sn, last.alt - trim.alt, st.ball_pk, sball / sn, st.pk_under, t90, st.pk_bank_seen);
             std::fflush(stdout);
         }
     }
@@ -268,8 +273,13 @@ int main(int argc, char** argv) {
                              "       %s <model.json> auto [speedMps] [csvDir]\n", argv[0], argv[0]);
         return 2;
     }
-    const float mixes[] = {0.5f, 0.4f, 0.3f, 0.2f, 0.15f, 0.1f, 0.05f, 0.0f};
-    const int n_mix = static_cast<int>(sizeof(mixes) / sizeof(mixes[0]));
+    // BENCH_MODEL_ONLY=1: one case that flies the model file exactly as written
+    // (mix column prints -1), for comparing whole model files instead of mix values.
+    const bool model_only = std::getenv("BENCH_MODEL_ONLY") != nullptr;
+    const float sweep[] = {0.5f, 0.4f, 0.3f, 0.2f, 0.15f, 0.1f, 0.05f, 0.0f};
+    const float own[] = {-1.0f};
+    const float* mixes = model_only ? own : sweep;
+    const int n_mix = model_only ? 1 : static_cast<int>(sizeof(sweep) / sizeof(sweep[0]));
     if (std::strcmp(argv[2], "step") == 0) {
         const float bank = argc > 3 ? static_cast<float>(std::atof(argv[3])) : 25.0f;
         const float speed = argc > 4 ? static_cast<float>(std::atof(argv[4])) : 0.0f;
