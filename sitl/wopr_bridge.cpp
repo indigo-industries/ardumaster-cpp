@@ -46,6 +46,7 @@
 #include <exception>
 #include <new>
 #include <span>
+#include <tuple>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -597,6 +598,29 @@ public:
                 return false;
             }
             plane_.aparm.kff_rudder_mix = static_cast<float>(mix->number);
+        }
+        // Optional roll-loop shaping (RLL2SRV_TCONST seconds, RLL2SRV_RMAX
+        // deg/s; 0 = no rate limit). Omission keeps upstream's 0.5 s / 0,
+        // which lets a transport use its whole roll capability for a routine
+        // bank change. INIT reconstructs Plane, so an override cannot survive
+        // re-INIT.
+        {
+            auto& rg = plane_.roll_controller.mutable_gains();
+            for (const auto& entry : {std::tuple{"roll_tconst", &rg.tau, 0.05, 5.0},
+                                      std::tuple{"roll_rate_max", &rg.rmax_pos, 0.0, 180.0}}) {
+                const auto* v = obj.get(std::get<0>(entry));
+                if (v == nullptr) { continue; }
+                if (!v->is_number() || !std::isfinite(v->number) ||
+                    v->number < std::get<2>(entry) || v->number > std::get<3>(entry)) {
+                    std::printf("model rejected: %s must be finite in [%g,%g]\n", std::get<0>(entry),
+                                std::get<2>(entry), std::get<3>(entry));
+                    std::fflush(stdout);
+                    return false;
+                }
+                *std::get<1>(entry) = static_cast<float>(v->number);
+            }
+            std::printf("model roll loop: roll_tconst=%.6g s roll_rate_max=%.6g deg/s\n", rg.tau, rg.rmax_pos);
+            std::fflush(stdout);
         }
         // TECS holds its OWN by-value copy of the airframe params, taken at
         // construction — mirror the envelope into it or every tas demand is

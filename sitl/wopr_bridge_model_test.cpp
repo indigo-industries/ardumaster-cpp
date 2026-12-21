@@ -28,6 +28,8 @@ struct ModelLoaderTestAccess {
     static bool overrides(Bridge& b) {
         return rudder_mix(b, .25f) &&
                b.plane_.aparm.loiter_radius == 4000.0f && b.plane_.aparm.rtl_radius == -4500.0f &&
+               b.plane_.roll_controller.mutable_gains().tau == 1.25f &&
+               b.plane_.roll_controller.mutable_gains().rmax_pos == 14.0f &&
                b.plane_.pitch_controller.rate_pid().kP() == .2f &&
                b.plane_.pitch_controller.rate_pid().kI() == .16f &&
                b.plane_.pitch_controller.rate_pid().kD() == .01f &&
@@ -54,6 +56,8 @@ struct ModelLoaderTestAccess {
     static bool defaults(Bridge& b) {
         return rudder_mix(b, .5f) &&
                b.plane_.aparm.loiter_radius == 60.0f && b.plane_.aparm.rtl_radius == 0.0f &&
+               b.plane_.roll_controller.mutable_gains().tau == .5f &&
+               b.plane_.roll_controller.mutable_gains().rmax_pos == 0.0f &&
                b.plane_.pitch_controller.rate_pid().kP() == .04f &&
                b.plane_.pitch_controller.rate_pid().kI() == .15f &&
                b.plane_.pitch_controller.rate_pid().kD() == 0.0f &&
@@ -152,12 +156,14 @@ int main(int argc, char** argv) {
             std::fprintf(stderr, "clean re-INIT failed after invalid rudder model: %s\n", file); return 1;
         }
     }
-    for (const char* file : {"wopr_pitch_negative.json", "wopr_pitch_nonnumeric.json", "wopr_pitch_overflow.json", "wopr_radius_nonnumeric.json", "wopr_radius_overflow.json", "wopr_radius_range.json"}) {
+    for (const char* file : {"wopr_pitch_negative.json", "wopr_pitch_nonnumeric.json", "wopr_pitch_overflow.json", "wopr_radius_nonnumeric.json", "wopr_radius_overflow.json", "wopr_radius_range.json",
+                             "wopr_roll_rate_negative.json", "wopr_roll_rate_nonnumeric.json",
+                             "wopr_roll_tconst_zero.json", "wopr_roll_tconst_overflow.json"}) {
         const std::string invalid = fixture_dir + file;
         if (invalid.size() >= sizeof(p.model_json)) { return 2; }
         std::strcpy(p.model_json, invalid.c_str());
         if (b.init(p) != Status::kBadModel) {
-            std::fprintf(stderr, "invalid pitch gain accepted: %s\n", file); return 1;
+            std::fprintf(stderr, "invalid model value accepted: %s\n", file); return 1;
         }
     }
     p.model_json[0] = '\0';

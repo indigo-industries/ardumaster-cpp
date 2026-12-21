@@ -154,6 +154,11 @@ public:
     void set_ff_scale(float ff_scale) { base_.set_ff_scale(ff_scale); }
     [[nodiscard]] const pid::PidInfo& get_pid_info() const { return base_.get_pid_info(); }
     [[nodiscard]] pid::AcPid& rate_pid() { return base_.rate_pid(); }
+    // WOPR-BRIDGE accessor (same rationale as YawController::mutable_gains):
+    // gains_ is a private by-value copy, so a bridge model file could not set
+    // RLL2SRV_TCONST / RLL2SRV_RMAX per airframe. With the 0.5 s / unlimited
+    // defaults a 55 t transport rolled at 29 deg/s into a 25 degree bank.
+    [[nodiscard]] Gains& mutable_gains() { return gains_; }
 
 private:
     FwController base_;

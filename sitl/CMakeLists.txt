@@ -83,6 +83,14 @@ if(FWCPP_BRIDGE_MODEL_TEST)
     endif()
     add_test(NAME wopr_bridge_taxi COMMAND wopr_bridge_taxi_test
         ${CMAKE_SOURCE_DIR}/tests/fixtures/wopr_bridge_model_overrides.json)
+    # Measurement tool, not a pass/fail test: turn-entry yaw vs kff_rudder_mix
+    # for a given model (WOPR ticket 63d0201c).
+    add_executable(wopr_bridge_turn_entry_bench wopr_bridge_turn_entry_bench.cpp)
+    target_link_libraries(wopr_bridge_turn_entry_bench PRIVATE ap-hal-sitl ap-gcs)
+    if(WIN32)
+        target_link_libraries(wopr_bridge_turn_entry_bench PRIVATE ws2_32)
+        target_link_options(wopr_bridge_turn_entry_bench PRIVATE -static)
+    endif()
 endif()
 target_link_libraries(wopr_bridge PRIVATE ap-hal-sitl ap-gcs)
 
